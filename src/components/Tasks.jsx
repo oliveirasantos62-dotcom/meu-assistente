@@ -1882,6 +1882,27 @@ export default function Tasks({ data, save, completeTask }) {
       {/* ABA DE TAREFAS */}
       {tab === 'tasks' && (
         <>
+          {areasList.length > 0 && (
+            <section className='task-area-workspaces' aria-label='Murais por área'>
+              <div className='task-area-workspaces-heading'>
+                <div><span className='section-label'>ESPAÇOS DE TRABALHO</span><strong>Murais por área</strong><small>Abra um quadro independente para cada frente da sua vida.</small></div>
+                <button type='button' className='ghost' onClick={() => setTab('areas')}>+ Gerenciar áreas</button>
+              </div>
+              <div className='task-area-workspace-list'>
+                <button type='button' className={areaFilter === 'all' ? 'active' : ''} onClick={() => { setAreaFilter('all'); setViewMode('kanban'); }}>
+                  <span>🌐</span><b>Geral</b><small>{tasksList.filter((task) => !task.done).length} abertas</small>
+                </button>
+                {areasList.map((area) => {
+                  const count = tasksList.filter((task) => String(getTaskArea(task)?.id || task.areaId || '') === String(area.id) && !task.done).length;
+                  return <button type='button' key={area.id} className={String(areaFilter) === String(area.id) ? 'active' : ''} style={{ '--area-accent': area.color || '#8b5cf6' }} onClick={() => { setAreaFilter(String(area.id)); setViewMode('kanban'); }}>
+                    <span>{area.icon || '📁'}</span><b>{area.name}</b><small>{count} abertas</small>
+                  </button>;
+                })}
+                <button type='button' className='task-area-workspace-add' onClick={openCreateArea}><span>＋</span><b>Novo mural</b><small>Criar área</small></button>
+              </div>
+            </section>
+          )}
+
           <div className='tasks-toolbar'>
             <div className='filter-field search-field'>
               <label htmlFor='task-search'>Pesquisar</label>
@@ -1998,7 +2019,7 @@ export default function Tasks({ data, save, completeTask }) {
           )}
 
           {viewMode === 'kanban' && (
-            <div className='cyber-kanban' aria-label='Quadro Kanban'>
+            <div className='cyber-kanban' aria-label='Quadro Kanban'>\n              <div className='task-kanban-context'><span className='section-label'>MURAL ATIVO</span><strong>{areaFilter === 'all' ? 'Todas as áreas' : areasList.find((area) => String(area.id) === String(areaFilter))?.name || 'Área selecionada'}</strong><small>As colunas abaixo exibem somente as tarefas deste espaço.</small></div>
               {[
                 {
                   key: 'pending',
@@ -3354,7 +3375,19 @@ export default function Tasks({ data, save, completeTask }) {
 
       {/* ESTILIZAÇÃO */}
       <style>{`
-        .tasks-page {
+ 
+        .task-area-workspaces{margin:18px 0 20px;padding:18px;border:1px solid color-mix(in srgb,var(--site-primary,#8b5cf6) 28%,var(--site-border));border-radius:18px;background:linear-gradient(135deg,rgba(125,92,255,.10),rgba(16,22,42,.28));}
+        .task-area-workspaces-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}
+        .task-area-workspaces-heading>div{display:grid;gap:4px}.task-area-workspaces-heading strong{font-size:16px}.task-area-workspaces-heading small{color:var(--site-text-muted);font-size:12px}
+        .task-area-workspace-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(145px,1fr));gap:10px}
+        .task-area-workspace-list button{display:flex;flex-direction:column;align-items:flex-start;gap:5px;min-height:92px;padding:13px;border:1px solid var(--site-border);border-radius:14px;background:rgba(15,18,36,.55);color:inherit;text-align:left;transition:.2s}
+        .task-area-workspace-list button>span{font-size:20px}.task-area-workspace-list button b{font-size:13px}.task-area-workspace-list button small{font-size:11px;color:var(--site-text-muted)}
+        .task-area-workspace-list button.active{border-color:var(--area-accent,var(--site-primary));box-shadow:inset 0 0 0 1px var(--area-accent,var(--site-primary)),0 0 22px rgba(139,92,246,.12);background:rgba(125,92,255,.14)}
+        .task-area-workspace-list .task-area-workspace-add{border-style:dashed;align-items:center;justify-content:center;text-align:center;background:transparent}
+        .task-kanban-context{grid-column:1/-1;display:flex;flex-direction:column;gap:4px;padding:12px 14px;border:1px solid var(--site-border);border-radius:13px;background:rgba(125,92,255,.07)}
+        .task-kanban-context strong{font-size:16px}.task-kanban-context small{color:var(--site-text-muted)}
+        @media(max-width:650px){.task-area-workspaces-heading{align-items:flex-start;flex-direction:column}.task-area-workspace-list{grid-template-columns:repeat(2,minmax(0,1fr))}}
+\n        .tasks-page {
           min-width: 0;
         }
 

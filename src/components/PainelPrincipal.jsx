@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { canReference } from '../utils/moduleReferences';
 import { isTaskCancelled } from '../utils/taskStatus';
 
@@ -42,6 +42,135 @@ export default function PainelPrincipal({
   const showFinance = canReference(data, 'finance');
   const showInvestments = canReference(data, 'investments');
   const showCalendar = canReference(data, 'calendar');
+
+  const dashboardSettings = data?.settings?.dashboard || {};
+  const [showDashboardCustomizer, setShowDashboardCustomizer] = useState(false);
+  const dashboardRootRef = useRef(null);
+  const [weeklyTarget, setWeeklyTarget] = useState(
+    Number(dashboardSettings.weeklyTaskTarget) || 15,
+  );
+  const weeklyCategoryDefaults = { studies: 4, work: 4, health: 3, projects: 2 };
+  const weeklyCategoryGoals = { ...weeklyCategoryDefaults, ...(dashboardSettings.weeklyCategoryGoals || {}) };
+  const dashboardLayout = dashboardSettings.layout || {};
+  const dashboardWidgets = {
+    notices: dashboardSettings.widgets?.notices !== false,
+    weeklyGoals: dashboardSettings.widgets?.weeklyGoals !== false,
+    quickStats: dashboardSettings.widgets?.quickStats !== false,
+  };
+  const updateDashboardSetting = (key, value) => {
+    if (typeof save !== 'function') return;
+    const root = sourceData || data;
+    const currentSettings = root?.settings || {};
+    const currentDashboard = currentSettings.dashboard || {};
+    save({
+      ...root,
+      settings: {
+        ...currentSettings,
+        dashboard: {
+          ...currentDashboard,
+          ...(key === 'weeklyTaskTarget'
+            ? { weeklyTaskTarget: value }
+            : key === 'weeklyCategoryGoals'
+              ? { weeklyCategoryGoals: value }
+              : key === 'layout'
+                ? { layout: value }
+                : { widgets: { ...(currentDashboard.widgets || {}), [key]: value } }),
+        },
+      },
+    });
+  };
+  const weekStart = new Date();
+  weekStart.setHours(0, 0, 0, 0);
+  weekStart.setDate(weekStart.getDate() - ((weekStart.getDay() + 6) % 7));
+  const weeklyCompleted = tasks.filter((task) => {
+    const stamp = task?.completedAt || task?.completedDate || task?.doneAt;
+    return Boolean(task.done && stamp && new Date(stamp).setHours(0,0,0,0) >= weekStart.getTime());
+  }).length;
+  const weeklyProgress = Math.min(100, Math.round((weeklyCompleted / Math.max(1, weeklyTarget)) * 100));
+  const weeklyCategoryStats = [
+    { id: 'studies', label: 'Estudos', icon: '📚', terms: ['estudo', 'estudos', 'study'] },
+    { id: 'work', label: 'Trabalho', icon: '💼', terms: ['trabalho', 'work', 'profissional'] },
+    { id: 'health', label: 'Saúde', icon: '💚', terms: ['saude', 'saúde', 'health', 'treino', 'exercicio', 'exercício'] },
+    { id: 'projects', label: 'Projetos', icon: '🚀', terms: ['projeto', 'projetos', 'project'] },
+  ].map((category) => {
+    const categoryTasks = tasks.filter((task) => {
+      const text = [task.category, task.area, task.areaName, task.project, task.projectName, task.type, ...(Array.isArray(task.tags) ? task.tags : [])]
+        .filter(Boolean).join(' ').toLowerCase();
+      return category.terms.some((term) => text.includes(term));
+    });
+    const done = categoryTasks.filter((task) => {
+      const stamp = task?.completedAt || task?.completedDate || task?.doneAt;
+      return Boolean(task.done && stamp && new Date(stamp).setHours(0,0,0,0) >= weekStart.getTime());
+    }).length;
+    const target = Math.max(1, Number(weeklyCategoryGoals[category.id]) || 1);
+    return { ...category, done, target, percent: Math.min(100, Math.round(done / target * 100)) };
+  });
+
+  const saveCategoryGoal = (categoryId, value) => {
+    const next = { ...weeklyCategoryGoals, [categoryId]: Math.max(1, Math.min(100, Number(value) || 1)) };
+    updateDashboardSetting('weeklyCategoryGoals', next);
+  };
+
+  // Os cartões de primeiro nível podem ser reorganizados por arrastar e soltar.
+  useEffect(() => {
+    const root = dashboardRootRef.current;
+    if (!root) return undefined;
+    const children = Array.from(root.children).filter((node) =>
+      !node.classList.contains('dashboard-customizer'),
+    );
+    const ids = children.map((node, index) => {
+      const knownIds = ['dashboard-notice-toolbar', 'dashboard-notice-board', 'dashboard-welcome', 'dashboard-command-grid', 'dashboard-highlight-grid', 'dashboard-stats', 'dashboard-inline-section', 'dashboard-study-card', 'dashboard-day-card', 'dashboard-weekly-goals', 'dashboard-grid', 'dashboard-level-card', 'dashboard-status-card', 'dashboard-summary-grid'];
+      const id = node.dataset.dashboardWidget || knownIds.find((candidate) => node.classList.contains(candidate)) || `widget-${index}`;
+      node.dataset.dashboardWidget = id;
+      node.draggable = true;
+      node.classList.add('dashboard-draggable-widget');
+      const saved = dashboardLayout[id] || {};
+      node.style.order = String(Number(saved.order ?? index));
+      node.style.gridColumn = saved.size === 'small' ? 'span 4' : saved.size === 'medium' ? 'span 6' : saved.size === 'large' ? 'span 8' : 'span 12';
+      return id;
+    });
+    const onDragStart = (event) => {
+      const widget = event.target.closest('[data-dashboard-widget]');
+      if (!widget || !root.contains(widget)) return;
+      event.dataTransfer.effectAllowed = 'move';
+      event.dataTransfer.setData('text/plain', widget.dataset.dashboardWidget);
+      widget.classList.add('dashboard-widget-dragging');
+    };
+    const onDragOver = (event) => {
+      if (event.target.closest('[data-dashboard-widget]')) event.preventDefault();
+    };
+    const onDrop = (event) => {
+      const target = event.target.closest('[data-dashboard-widget]');
+      const draggedId = event.dataTransfer.getData('text/plain');
+      if (!target || !draggedId || target.dataset.dashboardWidget === draggedId) return;
+      event.preventDefault();
+      const ordered = Array.from(root.children).filter((node) => node.dataset.dashboardWidget);
+      const from = ordered.findIndex((node) => node.dataset.dashboardWidget === draggedId);
+      const to = ordered.findIndex((node) => node === target);
+      if (from < 0 || to < 0) return;
+      const [moved] = ordered.splice(from, 1);
+      ordered.splice(to, 0, moved);
+      const next = { ...dashboardLayout };
+      ordered.forEach((node, index) => {
+        const id = node.dataset.dashboardWidget;
+        next[id] = { ...(next[id] || {}), order: index };
+        node.style.order = String(index);
+      });
+      updateDashboardSetting('layout', next);
+    };
+    const onDragEnd = () => root.querySelectorAll('.dashboard-widget-dragging').forEach((node) => node.classList.remove('dashboard-widget-dragging'));
+    root.addEventListener('dragstart', onDragStart);
+    root.addEventListener('dragover', onDragOver);
+    root.addEventListener('drop', onDrop);
+    root.addEventListener('dragend', onDragEnd);
+    return () => {
+      root.removeEventListener('dragstart', onDragStart);
+      root.removeEventListener('dragover', onDragOver);
+      root.removeEventListener('drop', onDrop);
+      root.removeEventListener('dragend', onDragEnd);
+    };
+  }, [dashboardSettings.layout, showDashboardCustomizer]);
+
 
   const [expandedSections, setExpandedSections] = useState({
     tasks: false,
@@ -850,12 +979,81 @@ export default function PainelPrincipal({
    */
 
   return (
-    <div className='dashboard-page'>
+    <div ref={dashboardRootRef} className='dashboard-page dashboard-futuristic dashboard-widget-canvas'>
+      <div className='dashboard-personalize-bar'>
+        <div>
+          <span className='section-label'>CENTRAL DE COMANDO</span>
+          <strong>Seu espaço, suas regras</strong>
+          <small>Configure os módulos e acompanhe suas metas da semana.</small>
+        </div>
+        <button type='button' className='dashboard-customize-trigger' onClick={() => setShowDashboardCustomizer((v) => !v)}>
+          ⚙ Personalizar painel
+        </button>
+      </div>
+      {showDashboardCustomizer && (
+        <section className='dashboard-customizer card'>
+          <div className='dashboard-inline-header'>
+            <div><span className='section-label'>PERSONALIZAÇÃO</span><h3>O que deseja visualizar?</h3></div>
+            <button type='button' className='ghost' onClick={() => setShowDashboardCustomizer(false)}>Fechar ✕</button>
+          </div>
+          {[
+            ['notices', '📌 Mural de avisos'],
+            ['weeklyGoals', '🎯 Metas semanais'],
+            ['quickStats', '📊 Indicadores rápidos'],
+          ].map(([key, label]) => (
+            <label className='dashboard-widget-option' key={key}>
+              <span>{label}</span>
+              <input type='checkbox' checked={dashboardWidgets[key]} onChange={(event) => updateDashboardSetting(key, event.target.checked)} />
+            </label>
+          ))}
+          <div className='dashboard-category-goal-editor'>
+            <strong>Metas semanais por categoria</strong>
+            <p>Defina quantas tarefas concluídas deseja alcançar em cada área.</p>
+            {weeklyCategoryStats.map((category) => (
+              <label key={category.id}>
+                <span>{category.icon} {category.label}</span>
+                <input type='number' min='1' max='100' value={weeklyCategoryGoals[category.id]} onChange={(event) => saveCategoryGoal(category.id, event.target.value)} />
+              </label>
+            ))}
+          </div>
+          <div className='dashboard-layout-hint'>
+            <span>⠿</span><div><strong>Organize seus widgets</strong><small>Arraste qualquer cartão para mudar sua posição. Ajuste a largura pelos controles abaixo.</small></div>
+          </div>
+          {[
+            ['dashboard-notice-toolbar', 'Barra do mural'],
+            ['dashboard-notice-board', 'Mural de avisos'],
+            ['dashboard-welcome', 'Boas-vindas'],
+            ['dashboard-command-grid', 'Resumo semanal'],
+            ['dashboard-highlight-grid', 'Destaques'],
+            ['dashboard-stats', 'Indicadores rápidos'],
+            ['dashboard-inline-section', 'Seções de acompanhamento'],
+            ['dashboard-study-card', 'Resumo de estudos'],
+            ['dashboard-day-card', 'Resumo diário'],
+            ['dashboard-weekly-goals', 'Metas semanais'],
+            ['dashboard-grid', 'Próximo passo'],
+            ['dashboard-level-card', 'Nível e experiência'],
+            ['dashboard-status-card', 'Status de hoje'],
+            ['dashboard-summary-grid', 'Resumo geral'],
+          ].map(([id, label]) => {
+            const current = dashboardLayout[id]?.size || 'full';
+            return <label className='dashboard-widget-option' key={id}><span>{label}</span><select value={current} onChange={(event) => updateDashboardSetting('layout', { ...dashboardLayout, [id]: { ...(dashboardLayout[id] || {}), size: event.target.value } })}><option value='small'>Compacto (1/3)</option><option value='medium'>Médio (1/2)</option><option value='large'>Amplo (2/3)</option><option value='full'>Largura total</option></select></label>;
+          })}
+          <label className='dashboard-weekly-target-control'>
+            <span>Meta semanal de tarefas concluídas</span>
+            <input type='number' min='1' max='200' value={weeklyTarget} onChange={(event) => {
+              const value = Math.max(1, Math.min(200, Number(event.target.value) || 1));
+              setWeeklyTarget(value);
+              updateDashboardSetting('weeklyTaskTarget', value);
+            }} />
+          </label>
+        </section>
+      )}
+
       {/* ======================================================
           HEADER
       ====================================================== */}
 
-      <section className='dashboard-notice-toolbar'>
+      {dashboardWidgets.notices && (<><section className='dashboard-notice-toolbar'>
         <div>
           <span className='section-label'>MURAL</span>
           <strong>📌 Mural de avisos</strong>
@@ -873,7 +1071,7 @@ export default function PainelPrincipal({
           >
             {noticeBoard.enabled ? '🟢 Mural ativado' : '⚪ Mural desativado'}
           </button>
-          {noticeBoard.enabled && (
+          {dashboardWidgets.notices && noticeBoard.enabled && (
             <>
               <button
                 type='button'
@@ -1276,6 +1474,8 @@ export default function PainelPrincipal({
           </form>
         </div>
       )}
+
+      </>)}
 
       {noticeModalOpen && (
         <div className='dashboard-notice-modal-backdrop' role='presentation'>
@@ -1826,7 +2026,7 @@ export default function PainelPrincipal({
           MAIN STATS
       ====================================================== */}
 
-      <section className='dashboard-stats'>
+      {dashboardWidgets.quickStats && <section className='dashboard-stats'>
         {/* TAREFAS */}
         {showTasks && (
           <button
@@ -1982,7 +2182,7 @@ export default function PainelPrincipal({
             </span>
           </button>
         )}
-      </section>
+      </section>}
 
       {/* ======================================================
           TAREFAS EXPANDIDAS
@@ -2540,6 +2740,26 @@ export default function PainelPrincipal({
       {/* ======================================================
           NEXT STEP + INSIGHT
       ====================================================== */}
+
+      {dashboardWidgets.weeklyGoals && (
+        <section className='card dashboard-weekly-goals'>
+          <div className='dashboard-inline-header'>
+            <div><span className='section-label'>MISSÃO DA SEMANA</span><h3>🎯 Meta semanal</h3><p>Transforme constância em progresso, sem sobrecarregar sua rotina.</p></div>
+            <strong>{weeklyCompleted}/{weeklyTarget}</strong>
+          </div>
+          <div className='dashboard-weekly-track'><span style={{ width: `${weeklyProgress}%` }} /></div>
+          <div className='dashboard-category-goals-grid'>
+            {weeklyCategoryStats.map((category) => (
+              <div className='dashboard-category-goal' key={category.id}>
+                <div><span>{category.icon} {category.label}</span><strong>{category.done}/{category.target}</strong></div>
+                <div className='dashboard-category-track'><span style={{ width: `${category.percent}%` }} /></div>
+                <small>{category.percent}% da meta</small>
+              </div>
+            ))}
+          </div>
+          <div className='dashboard-weekly-footer'><span>{weeklyProgress}% concluído</span><span>{Math.max(0, weeklyTarget-weeklyCompleted)} tarefas para alcançar a meta</span></div>
+        </section>
+      )}
 
       <section className='dashboard-grid'>
         <div className='card dashboard-next-step'>
