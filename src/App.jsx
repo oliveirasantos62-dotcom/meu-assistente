@@ -43,6 +43,7 @@ import Connections from './components/Connections';
 import Foguinho from './components/Foguinho';
 import Grupos from './components/Grupos';
 import Processos from './components/Processos';
+import Year12Planner from './components/Year12Planner';
 import { getReferenceData } from './utils/moduleReferences';
 import { isTaskCancelled } from './utils/taskStatus';
 import { useLanguage } from './context/LanguageContext.jsx';
@@ -938,7 +939,9 @@ export default function App() {
               <h1>
                 {activeSection === 'dashboard'
                   ? t('header.overview')
-                  : t(`nav.${activeSection}`)}
+                  : activeSection === 'year12'
+                    ? 'Planejamento 12 Semanas'
+                    : t(`nav.${activeSection}`)}
               </h1>
 
               <p>{todayLabel}</p>
@@ -981,6 +984,14 @@ export default function App() {
             onToggleTask={handleDashboardToggleTask}
             onToggleHabit={handleDashboardToggleHabit}
           />
+        )}
+
+        {/* =====================================================
+            PLANEJAMENTO 12 SEMANAS
+        ===================================================== */}
+
+        {activeSection === 'year12' && (
+          <Year12Planner data={data} save={save} />
         )}
 
         {/* =====================================================
