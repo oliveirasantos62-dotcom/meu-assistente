@@ -225,6 +225,13 @@ function normalizeAppData(rawData) {
       ? source.diaryEntries.map(normalizeEntityTags)
       : [],
 
+    // Histórico imutável das revisões diárias, usado pela área de Ciência de Dados.
+    dailyReviews:
+      source.dailyReviews && typeof source.dailyReviews === 'object' &&
+      !Array.isArray(source.dailyReviews)
+        ? source.dailyReviews
+        : {},
+
     studySessions: Array.isArray(source.studySessions)
       ? source.studySessions.map(normalizeEntityTags)
       : [],

@@ -1344,7 +1344,20 @@ export default function Tasks({ data, save, completeTask }) {
         done: false,
         completedAt: null,
         ...(includeSubtasks
-          ? { subtasks: resetSubtaskTree(task.subtasks) }
+          ? {
+              subtasks: resetSubtaskTree(task.subtasks),
+              // Reinicia apenas o status dos itens, preservando
+              // títulos, textos, cores e a estrutura das colunas.
+              subtaskColumns: (Array.isArray(task.subtaskColumns)
+                ? task.subtaskColumns
+                : []
+              ).map((column) => ({
+                ...column,
+                items: (Array.isArray(column.items) ? column.items : []).map(
+                  (item) => ({ ...item, done: false }),
+                ),
+              })),
+            }
           : {}),
       })),
     });
@@ -1883,22 +1896,75 @@ export default function Tasks({ data, save, completeTask }) {
       {tab === 'tasks' && (
         <>
           {areasList.length > 0 && (
-            <section className='task-area-workspaces' aria-label='Murais por área'>
+            <section
+              className='task-area-workspaces'
+              aria-label='Murais por área'
+            >
               <div className='task-area-workspaces-heading'>
-                <div><span className='section-label'>ESPAÇOS DE TRABALHO</span><strong>Murais por área</strong><small>Abra um quadro independente para cada frente da sua vida.</small></div>
-                <button type='button' className='ghost' onClick={() => setTab('areas')}>+ Gerenciar áreas</button>
+                <div>
+                  <span className='section-label'>ESPAÇOS DE TRABALHO</span>
+                  <strong>Murais por área</strong>
+                  <small>
+                    Abra um quadro independente para cada frente da sua vida.
+                  </small>
+                </div>
+                <button
+                  type='button'
+                  className='ghost'
+                  onClick={() => setTab('areas')}
+                >
+                  + Gerenciar áreas
+                </button>
               </div>
               <div className='task-area-workspace-list'>
-                <button type='button' className={areaFilter === 'all' ? 'active' : ''} onClick={() => { setAreaFilter('all'); setViewMode('kanban'); }}>
-                  <span>🌐</span><b>Geral</b><small>{tasksList.filter((task) => !task.done).length} abertas</small>
+                <button
+                  type='button'
+                  className={areaFilter === 'all' ? 'active' : ''}
+                  onClick={() => {
+                    setAreaFilter('all');
+                    setViewMode('kanban');
+                  }}
+                >
+                  <span>🌐</span>
+                  <b>Geral</b>
+                  <small>
+                    {tasksList.filter((task) => !task.done).length} abertas
+                  </small>
                 </button>
                 {areasList.map((area) => {
-                  const count = tasksList.filter((task) => String(getTaskArea(task)?.id || task.areaId || '') === String(area.id) && !task.done).length;
-                  return <button type='button' key={area.id} className={String(areaFilter) === String(area.id) ? 'active' : ''} style={{ '--area-accent': area.color || '#8b5cf6' }} onClick={() => { setAreaFilter(String(area.id)); setViewMode('kanban'); }}>
-                    <span>{area.icon || '📁'}</span><b>{area.name}</b><small>{count} abertas</small>
-                  </button>;
+                  const count = tasksList.filter(
+                    (task) =>
+                      String(getTaskArea(task)?.id || task.areaId || '') ===
+                        String(area.id) && !task.done,
+                  ).length;
+                  return (
+                    <button
+                      type='button'
+                      key={area.id}
+                      className={
+                        String(areaFilter) === String(area.id) ? 'active' : ''
+                      }
+                      style={{ '--area-accent': area.color || '#8b5cf6' }}
+                      onClick={() => {
+                        setAreaFilter(String(area.id));
+                        setViewMode('kanban');
+                      }}
+                    >
+                      <span>{area.icon || '📁'}</span>
+                      <b>{area.name}</b>
+                      <small>{count} abertas</small>
+                    </button>
+                  );
                 })}
-                <button type='button' className='task-area-workspace-add' onClick={openCreateArea}><span>＋</span><b>Novo mural</b><small>Criar área</small></button>
+                <button
+                  type='button'
+                  className='task-area-workspace-add'
+                  onClick={openCreateArea}
+                >
+                  <span>＋</span>
+                  <b>Novo mural</b>
+                  <small>Criar área</small>
+                </button>
               </div>
             </section>
           )}
@@ -2019,7 +2085,21 @@ export default function Tasks({ data, save, completeTask }) {
           )}
 
           {viewMode === 'kanban' && (
-            <div className='cyber-kanban' aria-label='Quadro Kanban'>\n              <div className='task-kanban-context'><span className='section-label'>MURAL ATIVO</span><strong>{areaFilter === 'all' ? 'Todas as áreas' : areasList.find((area) => String(area.id) === String(areaFilter))?.name || 'Área selecionada'}</strong><small>As colunas abaixo exibem somente as tarefas deste espaço.</small></div>
+            <div className='cyber-kanban' aria-label='Quadro Kanban'>
+              \n{' '}
+              <div className='task-kanban-context'>
+                <span className='section-label'>MURAL ATIVO</span>
+                <strong>
+                  {areaFilter === 'all'
+                    ? 'Todas as áreas'
+                    : areasList.find(
+                        (area) => String(area.id) === String(areaFilter),
+                      )?.name || 'Área selecionada'}
+                </strong>
+                <small>
+                  As colunas abaixo exibem somente as tarefas deste espaço.
+                </small>
+              </div>
               {[
                 {
                   key: 'pending',

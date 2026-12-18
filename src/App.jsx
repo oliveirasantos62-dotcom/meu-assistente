@@ -34,6 +34,7 @@ import Investments from './components/Investments';
 
 // Projetos e tarefas
 import Tasks from './components/Tasks';
+import DailyReview from './components/DailyReview';
 import ProjetosColaborativos from './components/ProjetosColaborativos';
 
 // Assistente e gamificação
@@ -1184,6 +1185,7 @@ export default function App() {
           />
         )}
       </main>
+      <DailyReview data={data} save={save} enabled={Boolean(currentUser) && cloudReady} />
     </div>
   );
 }
