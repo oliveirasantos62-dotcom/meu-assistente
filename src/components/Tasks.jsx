@@ -138,11 +138,41 @@ function extractSubtaskTree(items, targetId) {
 
   return { items: list, found: null };
 }
+// Reinicia somente os estados concluídos, mantendo integralmente os
+// títulos, textos, cores, identificadores e a estrutura das colunas.
+function resetIndependentColumns(columns) {
+  return (Array.isArray(columns) ? columns : []).map((column) => ({
+    ...column,
+    items: (Array.isArray(column.items) ? column.items : []).map((item) => ({
+      ...item,
+      done: false,
+      ...(Object.prototype.hasOwnProperty.call(item, 'completedAt')
+        ? { completedAt: null }
+        : {}),
+      // Mantém compatibilidade caso um item de coluna tenha subdivisões.
+      ...(Array.isArray(item.subtasks)
+        ? { subtasks: resetSubtaskTree(item.subtasks) }
+        : {}),
+      ...(Array.isArray(item.subtaskColumns)
+        ? { subtaskColumns: resetIndependentColumns(item.subtaskColumns) }
+        : {}),
+    })),
+  }));
+}
+
 function resetSubtaskTree(items) {
   return (Array.isArray(items) ? items : []).map((item) => ({
     ...item,
     done: false,
+    ...(Object.prototype.hasOwnProperty.call(item, 'completedAt')
+      ? { completedAt: null }
+      : {}),
     subtasks: resetSubtaskTree(item.subtasks),
+    // As colunas também existem em níveis internos; reinicia seus estados
+    // sem remover nenhuma coluna, subdivisão ou conteúdo cadastrado.
+    ...(Array.isArray(item.subtaskColumns)
+      ? { subtaskColumns: resetIndependentColumns(item.subtaskColumns) }
+      : {}),
   }));
 }
 function countSubtasks(items) {
@@ -1346,17 +1376,8 @@ export default function Tasks({ data, save, completeTask }) {
         ...(includeSubtasks
           ? {
               subtasks: resetSubtaskTree(task.subtasks),
-              // Reinicia apenas o status dos itens, preservando
-              // títulos, textos, cores e a estrutura das colunas.
-              subtaskColumns: (Array.isArray(task.subtaskColumns)
-                ? task.subtaskColumns
-                : []
-              ).map((column) => ({
-                ...column,
-                items: (Array.isArray(column.items) ? column.items : []).map(
-                  (item) => ({ ...item, done: false }),
-                ),
-              })),
+              // Reinicia as colunas em todos os níveis sem apagar conteúdo.
+              subtaskColumns: resetIndependentColumns(task.subtaskColumns),
             }
           : {}),
       })),
